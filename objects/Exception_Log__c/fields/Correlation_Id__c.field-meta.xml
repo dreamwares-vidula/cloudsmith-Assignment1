@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Correlation_Id__c</fullName>
+    <description>Per-request UUID minted by SouthAfricaIdController. External ID / indexed so every log line for one user request can be pulled back together. Matches South_Africa_ID_Record__c.Request_Correlation_Id__c.</description>
+    <externalId>true</externalId>
+    <label>Correlation Id</label>
+    <length>36</length>
+    <required>false</required>
+    <trackTrending>false</trackTrending>
+    <type>Text</type>
+    <unique>false</unique>
+</CustomField>

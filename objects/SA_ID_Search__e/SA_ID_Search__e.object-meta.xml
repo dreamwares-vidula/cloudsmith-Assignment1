@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomObject xmlns="http://soap.sforce.com/2006/04/metadata">
+    <deploymentStatus>Deployed</deploymentStatus>
+    <description>Relay for the audit write on South_Africa_ID_Record__c. The Experience Cloud site is public, and Salesforce does not permit granting Edit on any object to a guest user, so a guest transaction cannot UPDATE the record directly. It publishes this event instead; SA_ID_SearchEventTrigger consumes it as the Automated Process user, which can. PublishAfterCommit ensures a search that rolls back never records itself.</description>
+    <eventType>HighVolume</eventType>
+    <label>SA ID Search</label>
+    <pluralLabel>SA ID Searches</pluralLabel>
+    <publishBehavior>PublishAfterCommit</publishBehavior>
+</CustomObject>

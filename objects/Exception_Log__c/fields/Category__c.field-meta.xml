@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Category__c</fullName>
+    <description>Which layer of the search failed. Restricted, and mirrored by the CATEGORY_* constants on ExceptionLogger - the two must be changed together.</description>
+    <label>Category</label>
+    <required>false</required>
+    <trackTrending>false</trackTrending>
+    <type>Picklist</type>
+    <valueSet>
+        <restricted>true</restricted>
+        <valueSetDefinition>
+            <sorted>false</sorted>
+            <value>
+                <fullName>Validation</fullName>
+                <default>false</default>
+                <label>Validation</label>
+            </value>
+            <value>
+                <fullName>Callout</fullName>
+                <default>false</default>
+                <label>Callout</label>
+            </value>
+            <value>
+                <fullName>Parsing</fullName>
+                <default>false</default>
+                <label>Parsing</label>
+            </value>
+            <value>
+                <fullName>Data Transformation</fullName>
+                <default>false</default>
+                <label>Data Transformation</label>
+            </value>
+            <value>
+                <fullName>DML</fullName>
+                <default>false</default>
+                <label>DML</label>
+            </value>
+            <value>
+                <fullName>Query</fullName>
+                <default>false</default>
+                <label>Query</label>
+            </value>
+            <value>
+                <fullName>Configuration</fullName>
+                <default>false</default>
+                <label>Configuration</label>
+            </value>
+            <value>
+                <fullName>Platform Event</fullName>
+                <default>false</default>
+                <label>Platform Event</label>
+            </value>
+            <value>
+                <fullName>Unexpected</fullName>
+                <default>true</default>
+                <label>Unexpected</label>
+            </value>
+        </valueSetDefinition>
+    </valueSet>
+</CustomField>

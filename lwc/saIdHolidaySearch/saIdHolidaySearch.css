@@ -1,0 +1,1054 @@
+/*
+ * saIdHolidaySearch — presentation only.
+ * Palette/radius reference: cloudsmith.com brand tokens (accent #2a6fe1, ink #041e2e).
+ *
+ * Responsive strategy: mobile-first base, then
+ *   >= 48em (768px)  tablet  — also where the holiday table un-stacks
+ *   >= 64em (1024px) desktop — also where the body splits into two columns
+ *
+ * File map, in source order:
+ *   :host              design tokens, plus the SLDS styling hooks that retheme
+ *                      lightning-input and lightning-button from those tokens
+ *   BASE / MOBILE      every component style, written for the narrow case
+ *                      first: the header band, the one-column body grid, the
+ *                      cards, and the results placeholder
+ *   MOBILE (< 48em)    the holiday table flattened into stacked cards
+ *   TABLE MODE (>=48em) the same markup restored to real rows and columns
+ *   TABLET (>= 48em)   spacing and type scale, form row side by side, steps
+ *                      three across
+ *   DESKTOP (>= 64em)  the two-column split, and the rollback of the TABLET
+ *                      rules that assumed a full-width column
+ *
+ * Layout shape, matching the wrappers in the template:
+ *
+ *   .cs-appbar          full-bleed colour band; .cs-appbar__inner holds its
+ *                       content to --cs-page-max, the same width as the grid
+ *   .cs-layout          the body grid
+ *     .cs-rail          right — explainer + form, sticky at desktop
+ *     .cs-results       left  — placeholder, decoded details, holiday table
+ *
+ * Three things are worth knowing before editing:
+ *
+ * - The rail is about 18rem of usable width at desktop. Any rule added to the
+ *   TABLET block that widens or un-stacks something inside .cs-rail has to be
+ *   undone again in the DESKTOP block, or it will overflow the rail.
+ *
+ * - Styles reach lightning-input and lightning-button only through the
+ *   --slds-c-* / --sds-c-* hooks declared on :host. Their internals are in a
+ *   closed shadow root, so a selector written against them will not apply.
+ *   Both spellings are set because the SLDS2 (--slds-c-*) and legacy
+ *   (--sds-c-*) names are honoured by different base component versions.
+ *
+ * - The table has two mutually exclusive layouts. Below 48em each row becomes
+ *   a card and the <thead> is visually hidden, with the column names supplied
+ *   by the data-label attributes in the template; at 48em and up it is a
+ *   normal table. Changing a column means touching the <th>, its data-label,
+ *   and the nth-child rules in both blocks.
+ */
+
+:host {
+    /* ---- Design tokens ---- */
+    --cs-accent: #2a6fe1;
+    --cs-accent-hover: #134596;
+    --cs-accent-subtle: #ebf2fc;
+    --cs-accent-border: #b7d2ff;
+
+    --cs-ink: #041e2e;
+    --cs-text: #26465b;
+    --cs-text-muted: #5b798a;
+
+    --cs-bg: #ffffff;
+    --cs-bg-faint: #f9fcff;
+    --cs-bg-light: #eff3fa;
+    --cs-border: #dfe7ef;
+
+    --cs-error: #b83b54;
+    --cs-error-bg: #fff2f5;
+    --cs-error-border: #fddfe7;
+
+    /* Birthday-match highlight */
+    --cs-match-bg: #fdf6e8;
+    --cs-match-bg-hover: #ffefd4;
+    --cs-match-accent: #d8982a;
+    --cs-match-chip-bg: #ffe5b4;
+    --cs-match-chip-text: #6d4500;
+
+    /* Shared by the header band and the body grid so the logo lines up
+       with the left rail. */
+    --cs-page-max: 74rem;
+
+    --cs-radius-sm: 6px;
+    --cs-radius-md: 8px;
+    --cs-radius-lg: 12px;
+    --cs-radius-pill: 9999px;
+
+    --cs-shadow: 0 1px 2px rgba(4, 30, 46, 0.06), 0 1px 3px rgba(4, 30, 46, 0.04);
+
+    --cs-space-xs: 0.5rem;
+    --cs-space-sm: 0.75rem;
+    --cs-space-md: 1rem;
+    --cs-space-lg: 1.5rem;
+
+    /* ---- Base component styling hooks (SLDS2 + legacy names) ---- */
+    --slds-c-input-radius-border: var(--cs-radius-sm);
+    --sds-c-input-radius-border: var(--cs-radius-sm);
+    --slds-c-input-color-border: #c7d3dc;
+    --sds-c-input-color-border: #c7d3dc;
+    --slds-c-input-color-border-focus: var(--cs-accent);
+    --sds-c-input-color-border-focus: var(--cs-accent);
+    --slds-c-input-shadow-focus: 0 0 0 3px var(--cs-accent-subtle);
+    --sds-c-input-shadow-focus: 0 0 0 3px var(--cs-accent-subtle);
+
+    --slds-c-button-brand-color-background: var(--cs-accent);
+    --sds-c-button-brand-color-background: var(--cs-accent);
+    --slds-c-button-brand-color-background-hover: var(--cs-accent-hover);
+    --sds-c-button-brand-color-background-hover: var(--cs-accent-hover);
+    --slds-c-button-brand-color-background-active: var(--cs-accent-hover);
+    --sds-c-button-brand-color-background-active: var(--cs-accent-hover);
+    --slds-c-button-brand-color-border: var(--cs-accent);
+    --sds-c-button-brand-color-border: var(--cs-accent);
+    --slds-c-button-brand-color-border-hover: var(--cs-accent-hover);
+    --sds-c-button-brand-color-border-hover: var(--cs-accent-hover);
+    --slds-c-button-radius-border: var(--cs-radius-pill);
+    --sds-c-button-radius-border: var(--cs-radius-pill);
+    --slds-c-button-spacing-inline-start: 1.75rem;
+    --slds-c-button-spacing-inline-end: 1.75rem;
+
+    display: block;
+    color: var(--cs-ink);
+}
+
+/* ==================================================================
+   BASE / MOBILE  (< 48em)
+
+   One column throughout. The two-column split is introduced at 64em, in
+   the DESKTOP block near the end of this file.
+   ================================================================== */
+/* A plain block, deliberately NOT a flex column. .cs-layout centres itself
+   with an auto inline margin, and auto margins on the cross axis of a flex
+   item suppress the stretch: the grid would collapse to the width of its
+   content, which is only visible once the results column happens to be
+   narrow (the placeholder state). The gap lives on .cs-layout instead. */
+.cs-app {
+    display: block;
+}
+
+/* ---- 1. Branded header band ----
+   Full-bleed colour: the band spans the whole component while __inner holds
+   its content to the same max-width and padding as .cs-layout, so the mark
+   lines up with the left rail below it. */
+.cs-appbar {
+    background: linear-gradient(135deg, var(--cs-ink) 0%, var(--cs-accent-hover) 100%);
+    color: #ffffff;
+}
+
+.cs-appbar__inner {
+    max-width: var(--cs-page-max);
+    margin: 0 auto;
+    padding: var(--cs-space-md) var(--cs-space-sm);
+    display: flex;
+    align-items: flex-start;
+    gap: var(--cs-space-sm);
+}
+
+/* Translucent tile rather than a solid one, so the mark sits on the gradient
+   instead of punching a flat hole through it. */
+.cs-appbar__mark {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    border-radius: var(--cs-radius-md);
+    background: rgba(255, 255, 255, 0.14);
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    color: #ffffff;
+}
+
+.cs-appbar__mark svg {
+    display: block;
+    width: 1.25rem;
+    height: 1.25rem;
+}
+
+.cs-appbar__text {
+    min-width: 0;
+}
+
+.cs-appbar__brand {
+    margin: 0;
+    font-size: 0.625rem;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: rgba(255, 255, 255, 0.72);
+}
+
+.cs-appbar__title {
+    margin: 0.125rem 0 0;
+    font-size: 1.25rem;
+    font-weight: 700;
+    line-height: 1.25;
+    letter-spacing: -0.01em;
+    color: #ffffff;
+}
+
+.cs-appbar__subtitle {
+    margin: var(--cs-space-xs) 0 0;
+    font-size: 0.875rem;
+    line-height: 1.5;
+    color: rgba(255, 255, 255, 0.78);
+    max-width: 46rem;
+}
+
+/* ---- Body grid ----
+   align-items: start matters at desktop: it lets the rail be shorter than the
+   results column, which is what makes its sticky positioning work. */
+.cs-layout {
+    max-width: var(--cs-page-max);
+    margin: var(--cs-space-md) auto 0;
+    padding: 0 var(--cs-space-sm) var(--cs-space-lg);
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: var(--cs-space-sm);
+    align-items: start;
+}
+
+.cs-rail,
+.cs-results {
+    display: flex;
+    flex-direction: column;
+    gap: var(--cs-space-sm);
+    min-width: 0;
+}
+
+/* ---- Results placeholder / loading panel ----
+   Holds the right column open before the first search, so the desktop grid is
+   not half empty and does not jump when results arrive. */
+.cs-placeholder {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--cs-space-xs);
+    min-height: 12rem;
+    text-align: center;
+    background: var(--cs-bg-faint);
+    border-style: dashed;
+}
+
+.cs-placeholder .cs-loading {
+    margin-top: 0;
+    width: 100%;
+}
+
+.cs-placeholder__mark {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    border-radius: var(--cs-radius-pill);
+    background: var(--cs-accent-subtle);
+    color: var(--cs-accent);
+}
+
+.cs-placeholder__mark svg {
+    display: block;
+    width: 1.5rem;
+    height: 1.5rem;
+}
+
+.cs-placeholder__title {
+    margin: var(--cs-space-xs) 0 0;
+    font-size: 0.9375rem;
+    font-weight: 600;
+    color: var(--cs-ink);
+}
+
+.cs-placeholder__text {
+    margin: 0;
+    max-width: 34ch;
+    font-size: 0.8125rem;
+    line-height: 1.5;
+    color: var(--cs-text-muted);
+}
+
+/* ---- Cards / sections ---- */
+.cs-card {
+    background: var(--cs-bg);
+    border: 1px solid var(--cs-border);
+    border-radius: var(--cs-radius-lg);
+    box-shadow: var(--cs-shadow);
+    padding: var(--cs-space-md);
+}
+
+.cs-card_info {
+    background: var(--cs-bg-faint);
+}
+
+.cs-card_accent {
+    background: var(--cs-bg-faint);
+    border-left: 4px solid var(--cs-accent);
+}
+
+.cs-section__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--cs-space-xs);
+    margin-bottom: var(--cs-space-md);
+}
+
+.cs-section__title {
+    margin: 0 0 var(--cs-space-sm);
+    font-size: 1rem;
+    font-weight: 600;
+    line-height: 1.3;
+    color: var(--cs-ink);
+}
+
+.cs-section__head .cs-section__title {
+    margin-bottom: 0;
+}
+
+/* Programmatic focus target — ring only for keyboard users */
+.cs-section__title:focus {
+    outline: none;
+}
+
+.cs-section__title:focus-visible {
+    outline: 2px solid var(--cs-accent);
+    outline-offset: 3px;
+    border-radius: var(--cs-radius-sm);
+}
+
+.cs-section__text {
+    margin: 0;
+    font-size: 0.875rem;
+    line-height: 1.6;
+    color: var(--cs-text);
+    max-width: 60ch;
+}
+
+/* ---- 2. "What does this page do?" steps ---- */
+.cs-steps {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: var(--cs-space-sm);
+    margin: var(--cs-space-md) 0 0;
+    padding: 0;
+    list-style: none;
+    counter-reset: none;
+}
+
+.cs-step {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--cs-space-sm);
+    min-width: 0;
+}
+
+.cs-step__num {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.5rem;
+    height: 1.5rem;
+    border-radius: var(--cs-radius-pill);
+    background: var(--cs-accent);
+    color: #ffffff;
+    font-size: 0.75rem;
+    font-weight: 700;
+    line-height: 1;
+}
+
+.cs-step__body {
+    display: block;
+    min-width: 0;
+}
+
+.cs-step__title {
+    display: block;
+    font-size: 0.875rem;
+    font-weight: 600;
+    line-height: 1.35;
+    color: var(--cs-ink);
+}
+
+.cs-step__text {
+    display: block;
+    margin-top: 0.125rem;
+    font-size: 0.8125rem;
+    line-height: 1.5;
+    color: var(--cs-text-muted);
+}
+
+.cs-badge {
+    display: inline-block;
+    padding: 0.25rem 0.75rem;
+    border-radius: var(--cs-radius-pill);
+    background: var(--cs-accent-subtle);
+    border: 1px solid var(--cs-accent-border);
+    color: var(--cs-accent-hover);
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.03em;
+    line-height: 1.4;
+}
+
+/* ---- 3. Input + search ---- */
+.cs-form__row {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--cs-space-sm);
+}
+
+.cs-form__field {
+    min-width: 0;
+}
+
+.cs-form__action {
+    flex: 0 0 auto;
+}
+
+.cs-help {
+    margin: var(--cs-space-xs) 0 0;
+    font-size: 0.8125rem;
+    line-height: 1.5;
+    color: var(--cs-text-muted);
+}
+
+.cs-loading {
+    position: relative;
+    min-height: 3.5rem;
+    margin-top: var(--cs-space-md);
+}
+
+/* ---- Alerts ---- */
+.cs-alert {
+    margin-top: var(--cs-space-md);
+    padding: 0.75rem 1rem;
+    border-radius: var(--cs-radius-md);
+    font-size: 0.875rem;
+    line-height: 1.5;
+    font-weight: 500;
+}
+
+.cs-alert_error {
+    background: var(--cs-error-bg);
+    border: 1px solid var(--cs-error-border);
+    color: var(--cs-error);
+}
+
+.cs-alert_info {
+    background: var(--cs-accent-subtle);
+    border: 1px solid var(--cs-accent-border);
+    color: var(--cs-accent-hover);
+    margin-top: 0;
+}
+
+/* ---- 4. Extracted ID information ---- */
+.cs-facts {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: var(--cs-space-sm);
+    margin: 0;
+}
+
+.cs-fact {
+    background: var(--cs-bg);
+    border: 1px solid var(--cs-border);
+    border-radius: var(--cs-radius-md);
+    padding: var(--cs-space-sm) var(--cs-space-md);
+    min-width: 0;
+}
+
+.cs-fact__label {
+    margin: 0;
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--cs-text-muted);
+}
+
+.cs-fact__value {
+    margin: 0.25rem 0 0;
+    font-size: 1rem;
+    font-weight: 500;
+    line-height: 1.4;
+    color: var(--cs-ink);
+    overflow-wrap: break-word;
+}
+
+/* ---- 5. Holidays — shared ---- */
+.cs-table {
+    width: 100%;
+}
+
+.cs-table thead th {
+    background: var(--cs-bg-light);
+    color: var(--cs-text-muted);
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    border-bottom: 1px solid var(--cs-border);
+    white-space: nowrap;
+}
+
+.cs-table thead th abbr {
+    text-decoration: none;
+    border-bottom: none;
+}
+
+.cs-table tbody td {
+    color: var(--cs-text);
+    font-size: 0.875rem;
+    line-height: 1.5;
+    white-space: normal;
+    overflow-wrap: break-word;
+}
+
+/* ---- Birthday confetti burst (decorative, aria-hidden) ---- */
+.cs-cell-holiday {
+    position: relative;
+}
+
+.cs-confetti {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+}
+
+.cs-confetti__piece {
+    position: absolute;
+    top: 0.5rem;
+    width: 6px;
+    height: 9px;
+    border-radius: 1px;
+    opacity: 0;
+    animation-name: cs-burst-a;
+    animation-duration: 4.2s;
+    animation-timing-function: cubic-bezier(0.18, 0.5, 0.3, 1);
+    animation-iteration-count: 1;
+    animation-fill-mode: forwards;
+}
+
+/*
+ * Each piece gets its own launch point, colour, spin variant and timing.
+ * Delays fan out to ~2.4s so the burst arrives in waves rather than all at
+ * once; with a ~4s fall the celebration runs a little over six seconds.
+ */
+.cs-confetti__piece:nth-child(1) {
+    left: 4%;
+    background: #2a6fe1;
+    animation-delay: 0.05s;
+}
+.cs-confetti__piece:nth-child(2) {
+    left: 13%;
+    background: #d8982a;
+    animation-name: cs-burst-b;
+    animation-delay: 0.7s;
+    animation-duration: 4.8s;
+}
+.cs-confetti__piece:nth-child(3) {
+    left: 21%;
+    background: #00a084;
+    animation-name: cs-burst-c;
+    animation-delay: 1.4s;
+}
+.cs-confetti__piece:nth-child(4) {
+    left: 29%;
+    background: #eb5070;
+    animation-name: cs-burst-d;
+    animation-delay: 0.3s;
+    animation-duration: 3.6s;
+}
+.cs-confetti__piece:nth-child(5) {
+    left: 37%;
+    background: #915eff;
+    animation-delay: 2s;
+}
+.cs-confetti__piece:nth-child(6) {
+    left: 45%;
+    background: #ed8565;
+    animation-name: cs-burst-b;
+    animation-delay: 1.05s;
+}
+.cs-confetti__piece:nth-child(7) {
+    left: 52%;
+    background: #2a6fe1;
+    animation-name: cs-burst-c;
+    animation-delay: 0.15s;
+    animation-duration: 4.9s;
+}
+.cs-confetti__piece:nth-child(8) {
+    left: 60%;
+    background: #d8982a;
+    animation-name: cs-burst-d;
+    animation-delay: 2.3s;
+}
+.cs-confetti__piece:nth-child(9) {
+    left: 67%;
+    background: #00a084;
+    animation-delay: 0.85s;
+    animation-duration: 3.8s;
+}
+.cs-confetti__piece:nth-child(10) {
+    left: 75%;
+    background: #eb5070;
+    animation-name: cs-burst-b;
+    animation-delay: 1.7s;
+}
+.cs-confetti__piece:nth-child(11) {
+    left: 82%;
+    background: #915eff;
+    animation-name: cs-burst-c;
+    animation-delay: 0.45s;
+}
+.cs-confetti__piece:nth-child(12) {
+    left: 89%;
+    background: #ed8565;
+    animation-name: cs-burst-d;
+    animation-delay: 1.2s;
+    animation-duration: 4.6s;
+}
+.cs-confetti__piece:nth-child(13) {
+    left: 95%;
+    background: #2a6fe1;
+    animation-delay: 2.4s;
+}
+.cs-confetti__piece:nth-child(14) {
+    left: 99%;
+    background: #d8982a;
+    animation-name: cs-burst-b;
+    animation-delay: 0.6s;
+    animation-duration: 5s;
+}
+
+@keyframes cs-burst-a {
+    0% {
+        opacity: 0;
+        transform: translate3d(0, 0, 0) rotate(0deg) scale(0.5);
+    }
+    8% {
+        opacity: 1;
+    }
+    75% {
+        opacity: 1;
+    }
+    100% {
+        opacity: 0;
+        transform: translate3d(-34px, 190px, 0) rotate(900deg) scale(1);
+    }
+}
+
+@keyframes cs-burst-b {
+    0% {
+        opacity: 0;
+        transform: translate3d(0, 0, 0) rotate(0deg) scale(0.5);
+    }
+    8% {
+        opacity: 1;
+    }
+    75% {
+        opacity: 1;
+    }
+    100% {
+        opacity: 0;
+        transform: translate3d(38px, 205px, 0) rotate(-820deg) scale(1);
+    }
+}
+
+@keyframes cs-burst-c {
+    0% {
+        opacity: 0;
+        transform: translate3d(0, 0, 0) rotate(0deg) scale(0.5);
+    }
+    8% {
+        opacity: 1;
+    }
+    75% {
+        opacity: 1;
+    }
+    100% {
+        opacity: 0;
+        transform: translate3d(-14px, 175px, 0) rotate(660deg) scale(0.9);
+    }
+}
+
+@keyframes cs-burst-d {
+    0% {
+        opacity: 0;
+        transform: translate3d(0, 0, 0) rotate(0deg) scale(0.5);
+    }
+    8% {
+        opacity: 1;
+    }
+    75% {
+        opacity: 1;
+    }
+    100% {
+        opacity: 0;
+        transform: translate3d(18px, 215px, 0) rotate(-980deg) scale(1);
+    }
+}
+
+/* Celebration is decorative — never animate for users who opt out */
+@media (prefers-reduced-motion: reduce) {
+    .cs-confetti {
+        display: none;
+    }
+}
+
+.cs-row__flag {
+    display: inline-block;
+    margin-left: 0.5rem;
+    padding: 0.125rem 0.5rem;
+    border-radius: var(--cs-radius-pill);
+    background: var(--cs-match-chip-bg);
+    color: var(--cs-match-chip-text);
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0.03em;
+    line-height: 1.5;
+    white-space: nowrap;
+    vertical-align: middle;
+}
+
+/* ==================================================================
+   MOBILE (< 48em) — each holiday row becomes a self-contained card.
+   Table semantics are flattened to blocks, so the visually hidden
+   <thead> is replaced by per-cell labels in the reading order.
+   ================================================================== */
+@media (max-width: 47.9375em) {
+    .cs-table-wrap {
+        border: none;
+        border-radius: 0;
+        overflow: visible;
+    }
+
+    .cs-table,
+    .cs-table tbody,
+    .cs-table tbody tr,
+    .cs-table tbody td {
+        display: block;
+        width: auto;
+    }
+
+    /* Column headers are conveyed per-cell instead */
+    .cs-table thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        margin: -1px;
+        padding: 0;
+        border: 0;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
+
+    .cs-table tbody tr {
+        background: var(--cs-bg);
+        border: 1px solid var(--cs-border);
+        border-radius: var(--cs-radius-md);
+        box-shadow: var(--cs-shadow);
+        padding: var(--cs-space-md);
+        margin-bottom: var(--cs-space-sm);
+        /* Keeps the confetti burst inside the card (the wrap doesn't clip here) */
+        overflow: hidden;
+    }
+
+    .cs-table tbody tr:last-child {
+        margin-bottom: 0;
+    }
+
+    .cs-table tbody td {
+        background: transparent;
+        border: none;
+        padding: 0;
+        overflow-wrap: break-word;
+    }
+
+    .cs-table tbody td + td {
+        margin-top: var(--cs-space-xs);
+    }
+
+    /* Column 1 — Date: accent chip heading the card */
+    .cs-table tbody td:nth-child(1) {
+        display: inline-block;
+        padding: 0.125rem 0.5rem;
+        border-radius: var(--cs-radius-pill);
+        background: var(--cs-accent-subtle);
+        color: var(--cs-accent-hover);
+        font-size: 0.6875rem;
+        font-weight: 600;
+        letter-spacing: 0.03em;
+    }
+
+    /* Column 2 — Holiday: card title */
+    .cs-table tbody td:nth-child(2) {
+        font-size: 1rem;
+        font-weight: 600;
+        line-height: 1.35;
+        color: var(--cs-ink);
+    }
+
+    /* Columns 3 & 4 — Type and Description: labelled detail lines */
+    .cs-table tbody td:nth-child(3)::before,
+    .cs-table tbody td:nth-child(4)::before {
+        content: attr(data-label);
+        display: block;
+        margin-bottom: 0.125rem;
+        font-size: 0.625rem;
+        font-weight: 600;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: var(--cs-text-muted);
+    }
+
+    /* Birthday match — the whole card is highlighted */
+    .cs-table tbody tr.cs-row_match {
+        background: var(--cs-match-bg);
+        border-color: var(--cs-match-accent);
+        box-shadow: inset 3px 0 0 0 var(--cs-match-accent);
+    }
+}
+
+/* ==================================================================
+   TABLE MODE (>= 48em) — real rows and columns
+   ================================================================== */
+@media (min-width: 48em) {
+    /* auto, not hidden: the radius still clips the corners, but a table too
+       wide for the desktop results column scrolls instead of being cut off. */
+    .cs-table-wrap {
+        border: 1px solid var(--cs-border);
+        border-radius: var(--cs-radius-md);
+        overflow: auto;
+    }
+
+    .cs-table {
+        border-collapse: collapse;
+        table-layout: fixed;
+    }
+
+    .cs-table tbody td {
+        vertical-align: top;
+        border-top: 1px solid var(--cs-border);
+    }
+
+    /* Fixed column widths keep the clamped description from hogging the row */
+    .cs-table thead th:nth-child(1) {
+        width: 8rem;
+    }
+
+    .cs-table thead th:nth-child(2) {
+        width: 26%;
+    }
+
+    .cs-table thead th:nth-child(3) {
+        width: 9rem;
+    }
+
+    .cs-table tbody tr:first-child > td {
+        border-top: none;
+    }
+
+    .cs-table tbody tr:hover > td {
+        background: var(--cs-bg-faint);
+    }
+
+    /* Birthday match — same day and month as the date of birth */
+    .cs-table tbody tr.cs-row_match > td {
+        background: var(--cs-match-bg);
+        color: var(--cs-ink);
+        font-weight: 500;
+    }
+
+    .cs-table tbody tr.cs-row_match:hover > td {
+        background: var(--cs-match-bg-hover);
+    }
+
+    .cs-table tbody tr.cs-row_match > td:first-child {
+        box-shadow: inset 3px 0 0 0 var(--cs-match-accent);
+    }
+}
+
+/* ==================================================================
+   TABLET  (>= 48em)
+
+   A second block at the same breakpoint as TABLE MODE above, kept apart
+   on purpose: that one switches the table between its two layouts, this
+   one only scales page padding and type. Merging them would tangle a
+   structural change with a cosmetic one.
+   ================================================================== */
+@media (min-width: 48em) {
+    .cs-appbar__inner {
+        padding: var(--cs-space-lg) var(--cs-space-md);
+        gap: var(--cs-space-md);
+        /* Room now for the mark to centre against the whole text block
+           rather than hang off its first line. */
+        align-items: center;
+    }
+
+    .cs-appbar__mark {
+        width: 2.75rem;
+        height: 2.75rem;
+    }
+
+    .cs-appbar__mark svg {
+        width: 1.5rem;
+        height: 1.5rem;
+    }
+
+    .cs-layout {
+        padding: 0 var(--cs-space-md) var(--cs-space-lg);
+        gap: var(--cs-space-md);
+    }
+
+    .cs-rail,
+    .cs-results {
+        gap: var(--cs-space-md);
+    }
+
+    .cs-card {
+        padding: 1.25rem;
+    }
+
+    .cs-appbar__title {
+        font-size: 1.5rem;
+    }
+
+    .cs-appbar__subtitle {
+        font-size: 0.9375rem;
+    }
+
+    .cs-section__title {
+        font-size: 1.0625rem;
+    }
+
+    .cs-section__text {
+        font-size: 0.9375rem;
+    }
+
+    /* Input and button sit side by side, button aligned to the field */
+    .cs-form__row {
+        flex-direction: row;
+        flex-wrap: wrap;
+        align-items: flex-end;
+        gap: var(--cs-space-md);
+    }
+
+    .cs-form__field {
+        flex: 1 1 18rem;
+    }
+
+    .cs-form__action {
+        padding-bottom: 1px;
+    }
+
+    .cs-facts {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: var(--cs-space-md);
+    }
+
+    .cs-steps {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: var(--cs-space-md);
+    }
+}
+
+/* ==================================================================
+   DESKTOP  (>= 64em) - where the two columns appear
+
+   Everything below either creates the split or undoes a TABLET rule that
+   assumed the full page width. The rail is only ~18rem of usable space, so
+   the wide-screen treatments of the form row and the step list have to be
+   rolled back rather than inherited.
+   ================================================================== */
+@media (min-width: 64em) {
+    /* A fixed rail rather than a fraction, so the form keeps a comfortable
+       measure instead of stretching with the viewport. minmax(0, 1fr) on the
+       results column lets the holiday table shrink inside its track; a plain
+       1fr would let a wide table force the whole grid past the page width. */
+    .cs-layout {
+        grid-template-columns: minmax(0, 1fr) 21rem;
+        gap: var(--cs-space-lg);
+    }
+
+    /* The rail sits second on screen but stays first in the DOM, so the
+       stacked order below 64em is still explain, ask, answer. Both wrappers
+       are placed explicitly; auto-placement would follow the DOM and drop the
+       rail into the wide track. */
+    .cs-results {
+        grid-column: 1;
+        grid-row: 1;
+    }
+
+    /* Keeps the input reachable while a long holiday list is scrolled. Works
+       because .cs-layout sets align-items: start, so the rail is only as tall
+       as its own content. */
+    .cs-rail {
+        grid-column: 2;
+        grid-row: 1;
+        position: sticky;
+        top: var(--cs-space-md);
+    }
+
+    /* Back to stacked: the TABLET rules put the button beside the input and
+       the steps three across, neither of which fits the rail. */
+    .cs-form__row {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    /* Must be reset with the direction above. The TABLET basis of 18rem is a
+       width while the row is horizontal, but becomes a HEIGHT the moment the
+       row turns vertical, leaving the field 18rem tall. */
+    .cs-form__field {
+        flex: 0 0 auto;
+    }
+
+    .cs-form__action {
+        flex: 0 0 auto;
+        padding-bottom: 0;
+    }
+
+    .cs-steps {
+        grid-template-columns: 1fr;
+        gap: var(--cs-space-sm);
+    }
+
+    .cs-card {
+        padding: var(--cs-space-lg);
+    }
+
+    .cs-appbar__title {
+        font-size: 1.625rem;
+    }
+
+    .cs-facts {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    /* Tighter Date and Type columns: the table now has roughly half the page
+       to work with, and Description is what needs the slack. */
+    .cs-table thead th:nth-child(1) {
+        width: 7rem;
+    }
+
+    .cs-table thead th:nth-child(3) {
+        width: 8rem;
+    }
+}

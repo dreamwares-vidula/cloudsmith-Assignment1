@@ -1,0 +1,280 @@
+<!--
+  saIdHolidaySearch
+
+-->
+<template>
+    <div class="cs-app">
+
+        <!-- 1. BRANDED HEADER BAND
+             Full-bleed colour with the content constrained to the same width
+             as the body grid below, so the logo lines up with the left rail. -->
+        <header class="cs-appbar">
+            <div class="cs-appbar__inner">
+                <div class="cs-appbar__text">
+                    <p class="cs-appbar__brand">CloudSmith South Africa</p>
+                    <h1 class="cs-appbar__title">ID Validation &amp; Holiday Tracker</h1>
+                    <p class="cs-appbar__subtitle">
+                        Validate a South African ID Number, extract its details, and view the
+                        matching public holidays.
+                    </p>
+                </div>
+            </div>
+        </header>
+
+        <div class="cs-layout">
+
+            <!-- ============================================================
+                 LEFT RAIL - explainer and form
+                 ============================================================ -->
+            <div class="cs-rail">
+            <!-- 2. ID INPUT AND SEARCH -->
+                <section class="cs-card" aria-labelledby="search-heading">
+                    <h2 id="search-heading" class="cs-section__title">ID Number Lookup</h2>
+
+                    <!-- A real form element, so Enter submits. handleSubmit calls
+                         preventDefault and revalidates before dispatching to Apex. -->
+                    <form onsubmit={handleSubmit} class="cs-form">
+                        <div class="cs-form__row">
+                            <div class="cs-form__field">
+                                <!-- type=text with inputmode=numeric rather than type=number:
+                                     it keeps the numeric keypad on mobile without the spinner,
+                                     the scroll-to-change behaviour or the silent stripping of
+                                     leading zeros, which matter here because an ID number can
+                                     legitimately start with one.
+                                     maxlength stops over-typing; autocomplete is off so a
+                                     national ID is never offered from browser storage. -->
+                                <lightning-input
+                                    name="saId"
+                                    type="text"
+                                    label="South Africa ID Number"
+                                    value={saIdNumber}
+                                    maxlength="13"
+                                    inputmode="numeric"
+                                    autocomplete="off"
+                                    data-id="id-input"
+                                    aria-describedby="id-help"
+                                    onchange={handleIdChange}
+                                    disabled={isLoading}
+                                    required>
+                                </lightning-input>
+                            </div>
+                            <div class="cs-form__action">
+                                <!-- Disabled until the number passes local validation, so
+                                     the server is never asked about an obvious typo. -->
+                                <lightning-button
+                                    type="submit"
+                                    variant="brand"
+                                    label="Search"
+                                    disabled={isSearchDisabled}
+                                    aria-busy={isLoading}>
+                                </lightning-button>
+                            </div>
+                        </div>
+
+                        <p id="id-help" class="cs-help">
+                            Enter 13 digits. Do not include spaces.
+                        </p>
+
+                        <!-- Client-side validation message. role=alert so it is
+                             announced the moment it appears, without moving focus. -->
+                        <template if:true={clientError}>
+                            <div class="cs-alert cs-alert_error" role="alert">
+                                {clientError}
+                            </div>
+                        </template>
+                    </form>
+
+                    <!-- Failures returned by Apex, kept beside the input that caused
+                         them rather than in the results column, which on a failed
+                         search has nothing to show. Separate from clientError so a
+                         server message is not wiped by local revalidation. -->
+                    <template if:true={serverError}>
+                        <div class="cs-alert cs-alert_error" role="alert">
+                            {serverError}
+                        </div>
+                    </template>
+                </section>
+                <!-- 3. INFORMATION / DESCRIPTION
+                     Sets expectations before the visitor is asked for a national
+                     ID number, which is why it sits above the form. -->
+                <section class="cs-card cs-card_info" aria-labelledby="about-heading">
+                    <h2 id="about-heading" class="cs-section__title">How It Works</h2>
+                    
+
+                    <!-- Ordered list, not styled divs: the steps are a real sequence,
+                         and the numbering must survive with styles off. The visible
+                         numerals are aria-hidden so the marker is not announced twice. -->
+                    <ol class="cs-steps">
+                        <li class="cs-step">
+                            <span class="cs-step__num" aria-hidden="true">1</span>
+                            <span class="cs-step__body">
+                                <span class="cs-step__title">Enter an ID Number</span>
+                                <span class="cs-step__text">All 13 digits, no spaces.</span>
+                            </span>
+                        </li>
+                        <li class="cs-step">
+                            <span class="cs-step__num" aria-hidden="true">2</span>
+                            <span class="cs-step__body">
+                                <span class="cs-step__title">We validate and decode it</span>
+                                <span class="cs-step__text">
+                                    Date of birth, gender and citizenship are read from the number itself.
+                                </span>
+                            </span>
+                        </li>
+                        <li class="cs-step">
+                            <span class="cs-step__num" aria-hidden="true">3</span>
+                            <span class="cs-step__body">
+                                <span class="cs-step__title">See the public holidays</span>
+                                <span class="cs-step__text">
+                                    Your birthday is highlighted if it lands on one.
+                                </span>
+                            </span>
+                        </li>
+                    </ol>
+                </section>
+
+                
+            </div>
+
+            <!-- ============================================================
+                 RIGHT COLUMN - everything a search produces.
+
+                 Exactly one of three states is rendered: the spinner while a
+                 search is in flight, the placeholder before the first result,
+                 or the results themselves. The spinner and placeholder both
+                 hold the column open so the grid does not collapse and jump
+                 when results arrive.
+                 ============================================================ -->
+            <div class="cs-results">
+
+                <!-- role=status, not alert: an in-progress search is polite news. -->
+                <template if:true={isLoading}>
+                    <div class="cs-card cs-placeholder" role="status">
+                        <div class="cs-loading">
+                            <lightning-spinner alternative-text="Searching" size="small"></lightning-spinner>
+                        </div>
+                        <p class="cs-placeholder__text">Searching, please wait.</p>
+                    </div>
+                </template>
+
+                <!-- Pre-search state. Purely decorative reassurance, so it is
+                     hidden from assistive tech - there is nothing here to act on
+                     and the form already describes what will happen. -->
+                <template if:true={showPlaceholder}>
+                    <div class="cs-card cs-placeholder" aria-hidden="true">
+                        <span class="cs-placeholder__mark">
+                            <svg viewBox="0 0 24 24" focusable="false" role="presentation">
+                                <path
+                                    d="M10.5 3a7.5 7.5 0 1 1-5.3 12.8A7.5 7.5 0 0 1 10.5 3Zm0 2a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11Zm5.9 10.5 4.3 4.3-1.4 1.4-4.3-4.3 1.4-1.4Z"
+                                    fill="currentColor" />
+                            </svg>
+                        </span>
+                        <p class="cs-placeholder__title">No results yet</p>
+                        <p class="cs-placeholder__text">
+                            Enter a South African ID Number to see the details it encodes and
+                            this year's public holidays.
+                        </p>
+                    </div>
+                </template>
+
+                <!-- 4. Key INFORMATION
+                     Appears only after a successful decode. -->
+                <template if:true={hasDecoded}>
+                    <section class="cs-card cs-card_accent" aria-labelledby="personal-heading">
+                        <!-- tabindex=-1 plus lwc:ref makes this heading a programmatic
+                             focus target: runSearch moves focus here once results
+                             render, so keyboard and screen reader users land on the
+                             new content instead of being left at the form. The focus
+                             ring is suppressed for mouse users in the stylesheet. -->
+                        <h2 id="personal-heading" class="cs-section__title" tabindex="-1" lwc:ref="resultsHeading">
+                            Key Information
+                        </h2>
+                        <!-- Description list, not a table: these are label/value pairs
+                             about one subject, and dl reflows cleanly into the
+                             responsive grid defined by .cs-facts. -->
+                        <dl class="cs-facts">
+                            <div class="cs-fact">
+                                <dt class="cs-fact__label">Date of birth</dt>
+                                <dd class="cs-fact__value">{formattedDob}</dd>
+                            </div>
+                            <div class="cs-fact">
+                                <dt class="cs-fact__label">Gender</dt>
+                                <dd class="cs-fact__value">{gender}</dd>
+                            </div>
+                            <div class="cs-fact">
+                                <dt class="cs-fact__label">Citizenship</dt>
+                                <dd class="cs-fact__value">{citizenship}</dd>
+                            </div>
+                        </dl>
+                    </section>
+                </template>
+
+                <!-- Holiday-specific notice: no results for the year, or the lookup
+                     failed while the ID itself validated. Sits outside the table
+                     section because it is shown precisely when there is no table. -->
+                <template if:true={holidayBanner}>
+                    <div class="cs-alert cs-alert_info" role="status">{holidayBanner}</div>
+                </template>
+
+                <!-- 5. PUBLIC / NATIONAL HOLIDAYS -->
+                <template if:true={hasHolidays}>
+                    <section class="cs-card" aria-labelledby="holiday-heading">
+                        <div class="cs-section__head">
+                            <h2 id="holiday-heading" class="cs-section__title">
+                                South African Public Holidays
+                            </h2>
+                            <!-- The year the list actually covers, supplied by the server. -->
+                            <span class="cs-badge">{currentYear}</span>
+                        </div>
+
+                        <div class="cs-table-wrap slds-scrollable_x">
+                            <table class="slds-table slds-table_cell-buffer slds-table_bordered cs-table">
+                                <thead>
+                                    <tr>
+                                        <th scope="col"><abbr title="Date">Date</abbr></th>
+                                        <th scope="col">Holiday</th>
+                                        <th scope="col">Type</th>
+                                        <th scope="col">Description</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <!-- rowClass and isBirthdayMatch are precomputed in
+                                         decorateHolidays(); the template cannot evaluate
+                                         expressions, so the comparison happens in JS. -->
+                                    <template for:each={holidays} for:item="h">
+                                        <tr key={h.name} class={h.rowClass}>
+                                            <!-- data-label is what the mobile card layout
+                                                 renders as each cell's heading once the
+                                                 thead is visually hidden. Keep it in step
+                                                 with the th text above. -->
+                                            <td data-label="Date">{h.holidayDate}</td>
+                                            <td data-label="Holiday" class="cs-cell-holiday">
+                                                {h.name}
+                                                <!-- Birthday match: a text badge carries the
+                                                     meaning; the confetti is decoration only
+                                                     and is hidden from assistive tech. Its
+                                                     pieces are positioned and animated
+                                                     entirely by :nth-child rules in the CSS. -->
+                                                <template if:true={h.isBirthdayMatch}>
+                                                    <span class="cs-row__flag">Your birthday</span>
+                                                    <span class="cs-confetti" aria-hidden="true">
+                                                        <template for:each={confettiPieces} for:item="p">
+                                                            <span key={p.id} class="cs-confetti__piece"></span>
+                                                        </template>
+                                                    </span>
+                                                </template>
+                                            </td>
+                                            <td data-label="Type">{h.primaryType}</td>
+                                            <td data-label="Description">{h.description}</td>
+                                        </tr>
+                                    </template>
+                                </tbody>
+                            </table>
+                        </div>
+                    </section>
+                </template>
+            </div>
+
+        </div>
+    </div>
+</template>
